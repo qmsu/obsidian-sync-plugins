@@ -300,6 +300,14 @@ export class SyncEngine {
 				await this.recordSynced(ch, diskHash);
 				return;
 			}
+			// 远端版本 == 已知基线：不携带新信息（服务端对自己 push 也写变更流，
+			// 下一轮 pull 会拉回上一轮推送的"回声"）。本地磁盘可能已有未推送的新修改
+			// （diskHash ≠ baseHash 才会走到这里），绝不能覆盖回基线——那会把用户
+			// 刚写入的内容冲掉。保留本地，交给推送阶段上传。
+			if (!rebuild && rec && ch.hash === rec.baseHash) {
+				this.log.debug(`远端变更即本地基线（推送回声），跳过：${ch.path}`);
+				return;
+			}
 			// 基线未知（状态库丢失/新设备/未跟踪文件）或本地有修改 → 冲突处理：
 			// 本地版本留 .conflicts 副本，然后应用远端版本（到达序：远端已定胜负）。
 			// 注意不提前删基线记录：下载失败时记录仍在，扫描不会把本地旧内容当新变更回推。
